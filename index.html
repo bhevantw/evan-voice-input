@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>語音記帳</title>
 <style>
   * { box-sizing: border-box; }
@@ -42,7 +44,7 @@
 </head>
 <body>
   <h1>語音記帳</h1>
-  <p class="hint">說一句話，例如「全聯買菜320」或「Lydia付409」<br>說完會自動傳回記帳頁面解析</p>
+  <p class="hint">說一句話，例如「全聯買菜320」或「家人代付409」<br>說完會自動傳回記帳頁面解析</p>
   <div id="status">點下面的按鈕開始說話</div>
   <button id="micBtn" type="button" aria-label="開始語音輸入">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -86,7 +88,7 @@
     if (!text || sent) return;
     if (window.opener && !window.opener.closed) {
       sent = true;
-      window.opener.postMessage({ type: 'EVAN_VOICE_TEXT', nonce: nonce, text: text }, '*');
+      window.opener.postMessage({ type: 'EVAN_VOICE_TEXT', nonce: nonce, text: text }, 'https://script.google.com');
       setStatus('已送出，正在回到記帳頁面…');
       micBtn.classList.remove('listening');
       setTimeout(function () {
