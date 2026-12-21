@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>語音記帳</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100dvh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+    background: linear-gradient(160deg, #7c3aed 0%, #4f46e5 100%);
+    color: #fff; display: flex; flex-direction: column; align-items: center;
+    padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 22px; margin: 8px 0 4px; font-weight: 700; }
+  .hint { font-size: 14px; opacity: .85; margin: 0 0 24px; text-align: center; line-height: 1.5; }
+  #status { font-size: 16px; min-height: 24px; margin-bottom: 16px; text-align: center; }
+  #micBtn {
+    width: 132px; height: 132px; border-radius: 50%; border: none; cursor: pointer;
+    background: #fff; color: #6d28d9; font-size: 17px; font-weight: 700;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.25); -webkit-tap-highlight-color: transparent;
+  }
+  #micBtn svg { width: 44px; height: 44px; }
+  #micBtn.listening { background: #fbbf24; color: #78350f; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  #textBox {
+    width: 100%; max-width: 520px; margin-top: 24px; padding: 14px 16px;
+    font-size: 18px; line-height: 1.5; border: none; border-radius: 14px;
+    min-height: 76px; resize: vertical; color: #111827;
+  }
+  .row { display: flex; gap: 12px; margin-top: 16px; width: 100%; max-width: 520px; }
+  .row button {
+    flex: 1; padding: 14px; font-size: 16px; font-weight: 700; border-radius: 12px;
+    border: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  #sendBtn { background: #fbbf24; color: #78350f; }
+  #retryBtn, #copyBtn { background: rgba(255,255,255,.18); color: #fff; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>語音記帳</h1>
+  <p class="hint">說一句話，例如「全聯買菜320」或「Lydia付409」<br>說完會自動傳回記帳頁面解析</p>
+  <div id="status">點下面的按鈕開始說話</div>
+  <button id="micBtn" type="button" aria-label="開始語音輸入">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+      <line x1="12" x2="12" y1="19" y2="22"/>
+    </svg>
+    <span id="micLabel">開始說話</span>
+  </button>
+  <textarea id="textBox" placeholder="辨識出的文字會出現在這裡" rows="2"></textarea>
+  <div class="row">
+    <button id="retryBtn" type="button" class="hidden">重說</button>
+    <button id="copyBtn" type="button" class="hidden">複製文字</button>
+    <button id="sendBtn" type="button" class="hidden">送出解析</button>
+  </div>
+
+<script>
+(function () {
+  var nonce = new URLSearchParams(location.search).get('n') || '';
+  var statusEl = document.getElementById('status');
+  var micBtn = document.getElementById('micBtn');
+  var micLabel = document.getElementById('micLabel');
+  var textBox = document.getElementById('textBox');
+  var sendBtn = document.getElementById('sendBtn');
+  var retryBtn = document.getElementById('retryBtn');
+  var copyBtn = document.getElementById('copyBtn');
+  var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var recognition = null;
+  var listening = false;
+  var sent = false;
+  var gotError = false;
+
+  function setStatus(msg) { statusEl.textContent = msg; }
+  function showActions(show) {
+    sendBtn.classList.toggle('hidden', !show);
+    retryBtn.classList.toggle('hidden', !show || !SpeechRec);
+  }
+
+  function send() {
+    var text = textBox.value.trim();
+    if (!text || sent) return;
+    if (window.opener && !window.opener.closed) {
+      sent = true;
+      window.opener.postMessage({ type: 'EVAN_VOICE_TEXT', nonce: nonce, text: text }, '*');
+      setStatus('已送出，正在回到記帳頁面…');
+      micBtn.classList.remove('listening');
+      setTimeout(function () {
+        window.close();
+        setStatus('已送出，請切回記帳頁面查看解析結果');
+      }, 500);
+    } else {
+      setStatus('無法自動傳回，請複製文字後貼回記帳頁面');
+      copyBtn.classList.remove('hidden');
+      showActions(true);
+    }
+  }
+
+  function startListening() {
+    if (!SpeechRec || listening) return;
+    gotError = false;
+    recognition = new SpeechRec();
+    recognition.lang = 'zh-TW';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = function () {
+      listening = true;
+      micBtn.classList.add('listening');
+      micLabel.textContent = '聆聽中…';
+      setStatus('聆聽中，請說話');
+      showActions(false);
+    };
+    recognition.onresult = function (ev) {
+      var transcript = '';
+      for (var i = 0; i < ev.results.length; i++) {
+        transcript += ev.results[i][0].transcript;
+      }
+      textBox.value = transcript;
+    };
+    recognition.onerror = function (ev) {
+      gotError = true;
+      listening = false;
+      micBtn.classList.remove('listening');
+      micLabel.textContent = '開始說話';
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+        setStatus('麥克風權限被拒絕。請允許麥克風，或點下方文字框用鍵盤的語音輸入鍵說話，再按「送出解析」');
+        showActions(true);
+        textBox.focus();
+      } else if (ev.error === 'no-speech') {
+        setStatus('沒有聽到聲音，請再點一次按鈕重說');
+      } else if (ev.error !== 'aborted') {
+        setStatus('辨識失敗（' + ev.error + '），請再試一次，或點文字框用鍵盤語音輸入');
+        showActions(true);
+      }
+    };
+    recognition.onend = function () {
+      listening = false;
+      micBtn.classList.remove('listening');
+      micLabel.textContent = '開始說話';
+      if (gotError || sent) return;
+      if (textBox.value.trim()) {
+        setStatus('辨識完成，傳回記帳頁面…');
+        setTimeout(send, 600);
+      } else {
+        setStatus('沒有聽到內容，請再點一次按鈕重說');
+      }
+    };
+
+    try {
+      recognition.start();
+    } catch (e) {
+      setStatus('無法啟動語音辨識，請點下方文字框用鍵盤的語音輸入鍵說話，再按「送出解析」');
+      showActions(true);
+    }
+  }
+
+  micBtn.addEventListener('click', function () {
+    if (listening && recognition) {
+      recognition.stop();
+      return;
+    }
+    textBox.value = '';
+    startListening();
+  });
+  sendBtn.addEventListener('click', send);
+  retryBtn.addEventListener('click', function () {
+    sent = false;
+    textBox.value = '';
+    showActions(false);
+    startListening();
+  });
+  copyBtn.addEventListener('click', function () {
+    textBox.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(textBox.value).then(function () {
+        setStatus('已複製，請切回記帳頁面貼上');
+      });
+    }
+  });
+  textBox.addEventListener('input', function () {
+    if (textBox.value.trim()) showActions(true);
+  });
+
+  if (!SpeechRec) {
+    micBtn.classList.add('hidden');
+    setStatus('這個瀏覽器不支援網頁語音辨識。請點下方文字框，用手機鍵盤的語音輸入鍵說話，再按「送出解析」');
+    showActions(true);
+  }
+})();
+</script>
+</body>
+</html>
