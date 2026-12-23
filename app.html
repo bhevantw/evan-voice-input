@@ -141,6 +141,7 @@ var state = { idToken: null, email: null, data: null, unpaid: null };
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function catName(c) { return typeof c === 'string' ? c : (c && (c.name || c.category)) || ''; }
 function fmt(n) { return 'NT$' + Math.round(Number(n) || 0).toLocaleString('zh-TW'); }
 var toastTimer = null;
 function toast(msg) {
@@ -278,7 +279,7 @@ $('refreshBtn').addEventListener('click', function () { loadData(state.data && s
 
 function fillCategories() {
   var d = state.data; if (!d) return;
-  $('fCategory').innerHTML = (d.categories || []).map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
+  $('fCategory').innerHTML = (d.categories || []).map(function (c) { return '<option>' + esc(catName(c)) + '</option>'; }).join('');
   fillSubcats();
   if (!$('fDate').value) $('fDate').value = d.today || new Date().toISOString().slice(0, 10);
 }
@@ -311,7 +312,7 @@ $('modalBg').addEventListener('click', function (e) { if (e.target === this) clo
 function openEdit(t) {
   if (!t) return;
   var cats = (state.data.categories || []).map(function (c) {
-    return '<option' + (c === t.category ? ' selected' : '') + '>' + esc(c) + '</option>';
+    return '<option' + (catName(c) === t.category ? ' selected' : '') + '>' + esc(catName(c)) + '</option>';
   }).join('');
   openModal('<h3 style="margin:0">編輯紀錄</h3>' +
     '<label>日期</label><input type="date" id="eDate" value="' + esc(t.date) + '">' +
@@ -466,7 +467,7 @@ function openReview(parsed) {
     '<div style="margin-top:14px">' + entries.map(function (en, i) {
       return '<div class="entry">' +
         '<div class="row"><select data-r="category" data-i="' + i + '" class="grow">' +
-        cats.map(function (c) { return '<option' + (c === en.category ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' +
+        cats.map(function (c) { return '<option' + (catName(c) === en.category ? ' selected' : '') + '>' + esc(catName(c)) + '</option>'; }).join('') + '</select>' +
         '<input data-r="amount" data-i="' + i + '" type="number" inputmode="decimal" value="' + esc(en.amount) + '" style="width:120px"></div>' +
         '<label>子分類</label><input data-r="subcategory" data-i="' + i + '" value="' + esc(en.subcategory || '') + '">' +
         '<label>備註</label><input data-r="note" data-i="' + i + '" value="' + esc(en.note || '') + '">' +
