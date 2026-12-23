@@ -317,7 +317,7 @@ function openEdit(t) {
   openModal('<h3 style="margin:0">編輯紀錄</h3>' +
     '<label>日期</label><input type="date" id="eDate" value="' + esc(t.date) + '">' +
     '<label>分類</label><select id="eCategory">' + cats + '</select>' +
-    '<label>子分類</label><input id="eSubcategory" value="' + esc(t.subcategory || '') + '">' +
+    '<label>子分類</label><select id="eSubcategory">' + subcatOptions(t.category, t.subcategory) + '</select>' +
     '<label>金額（TWD）</label><input type="number" id="eAmount" inputmode="decimal" value="' + esc(t.amount) + '">' +
     '<label>付款人</label><select id="ePayer">' +
     ['Evan 代墊', 'Lydia 代墊', '共同'].map(function (p) { return '<option' + (p === t.payer ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select>' +
@@ -326,6 +326,7 @@ function openEdit(t) {
     '<label>備註</label><input id="eNote" value="' + esc(t.note || '') + '">' +
     '<div class="row" style="margin-top:18px"><button class="danger" id="eDelete">刪除</button>' +
     '<button class="secondary grow" id="eCancel">取消</button><button class="grow" id="eSave">儲存</button></div>');
+  $('eCategory').addEventListener('change', function () { $('eSubcategory').innerHTML = subcatOptions(this.value, ''); });
   $('eCancel').addEventListener('click', closeModal);
   $('eSave').addEventListener('click', async function () {
     try {
@@ -406,7 +407,7 @@ var recognition = null;
 $('micBtn').addEventListener('click', function () {
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { toast('這個瀏覽器不支援語音辨識，請用鍵盤語音輸入'); $('voiceText').focus(); return; }
-  if (recognition) { recognition.stop(); return; }
+  if (recognition) { try { recognition.abort(); } catch (e) {} recognition = null; $('micBtn').textContent = '🎙 語音記帳'; return; }
   recognition = new SR();
   recognition.lang = 'zh-TW'; recognition.interimResults = true; recognition.continuous = false;
   $('micBtn').textContent = '⏹ 停止';
@@ -424,7 +425,8 @@ $('micBtn').addEventListener('click', function () {
     if ($('voiceText').value.trim()) { $('voiceStatus').textContent = ''; parseVoice(); }
     else $('voiceStatus').textContent = '';
   };
-  recognition.start();
+  try { recognition.start(); }
+  catch (e) { recognition = null; $('micBtn').textContent = '🎙 語音記帳'; $('voiceStatus').textContent = '語音啟動失敗，請再點一次'; }
 });
 $('parseBtn').addEventListener('click', parseVoice);
 $('voiceText').addEventListener('keydown', function (e) { if (e.key === 'Enter') parseVoice(); });
@@ -457,6 +459,12 @@ $('photoInput').addEventListener('change', async function () {
     openReview(parsed);
   } catch (e) { $('voiceStatus').textContent = ''; toast('辨識失敗：' + e.message); }
 });
+function subcatOptions(category, selected) {
+  var b = state.data && state.data.budgets && state.data.budgets[category];
+  var subs = ((b && b.subcats) || []).slice();
+  if (selected && subs.indexOf(selected) === -1) subs.unshift(selected);
+  return subs.map(function (x) { return '<option' + (x === selected ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') || '<option value="">（無）</option>';
+}
 function openReview(parsed) {
   var entries = parsed.entries || [];
   var cats = state.data ? state.data.categories || [] : [];
@@ -469,7 +477,7 @@ function openReview(parsed) {
         '<div class="row"><select data-r="category" data-i="' + i + '" class="grow">' +
         cats.map(function (c) { return '<option' + (catName(c) === en.category ? ' selected' : '') + '>' + esc(catName(c)) + '</option>'; }).join('') + '</select>' +
         '<input data-r="amount" data-i="' + i + '" type="number" inputmode="decimal" value="' + esc(en.amount) + '" style="width:120px"></div>' +
-        '<label>子分類</label><input data-r="subcategory" data-i="' + i + '" value="' + esc(en.subcategory || '') + '">' +
+        '<label>子分類</label><select data-r="subcategory" data-i="' + i + '">' + subcatOptions(en.category, en.subcategory) + '</select>' +
         '<label>備註</label><input data-r="note" data-i="' + i + '" value="' + esc(en.note || '') + '">' +
         '<input type="hidden" data-r="type" data-i="' + i + '" value="' + esc(en.type || 'expense') + '">' +
         '</div>';
@@ -478,6 +486,12 @@ function openReview(parsed) {
     '<div class="row" style="margin-top:16px"><button class="secondary grow" id="rCancel">取消</button>' +
     '<button class="grow" id="rSave">儲存 ' + entries.length + ' 筆</button></div>';
   openModal(html);
+  document.querySelectorAll('[data-r="category"]').forEach(function (sel) {
+    sel.addEventListener('change', function () {
+      var sub = document.querySelector('[data-r="subcategory"][data-i="' + sel.dataset.i + '"]');
+      sub.innerHTML = subcatOptions(sel.value, '');
+    });
+  });
   $('rCancel').addEventListener('click', closeModal);
   $('rSave').addEventListener('click', async function () {
     var txList = entries.map(function (en, i) {
