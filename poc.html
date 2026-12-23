@@ -19,7 +19,7 @@
 <button id="loginBtn">使用 Google 帳戶登入</button>
 <pre id="out">尚未測試</pre>
 <script>
-var API_URL = 'https://script.google.com/macros/s/AKfycbxbW7wzI6qYjJ-coQ1cp6vAH6IPLVqdR8JT-cD0Qd6o8wEmMtsnOcx8JpFvVDq0X46p/exec';
+var API_URL = 'https://script.google.com/macros/s/AKfycbwFObxdTiJSWwhrurjnCdfY0rqOQ45wnYKFPKEZLEVzWCC0JUCwGOvtpwK0aMXidxv5oQ/exec';
 var CLIENT_ID = '885641043160-eo18e5l4mqt6esv6gkq2gk8n8kjmsbpo.apps.googleusercontent.com';
 var REDIRECT_URI = 'https://bhevantw.github.io/evan-voice-input/poc.html';
 var out = document.getElementById('out');
@@ -71,7 +71,20 @@ document.getElementById('loginBtn').addEventListener('click', function () {
   }
   show('whoami 送出中…', '');
   callApi({ action: 'whoami', idToken: idToken })
-    .then(function (r) { show('whoami 結果', r); })
+    .then(function (r) {
+      show('whoami 結果', r);
+      return callApi({ action: 'getAppData', idToken: idToken, args: [] });
+    })
+    .then(function (r) {
+      var d = r && r.result;
+      show('getAppData 結果（只顯示統計）', d ? {
+        ok: r.ok, selectedMonth: d.selectedMonth,
+        months: (d.months || []).length,
+        categories: (d.categories || []).length,
+        monthTransactions: (d.monthTransactions || []).length,
+        hasApiKey: d.hasApiKey
+      } : r);
+    })
     .catch(function (err) { show('whoami 失敗', String(err)); });
 })();
 </script>
