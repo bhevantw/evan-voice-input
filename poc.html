@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>記帳系統 PoC</title>
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   body { font-family: -apple-system, sans-serif; margin: 24px; line-height: 1.6; }
   button { font-size: 17px; padding: 10px 18px; border-radius: 10px; }
@@ -16,15 +15,13 @@
 <h2>記帳系統 PoC</h2>
 <p>測試 1：跨網域呼叫 API（ping）</p>
 <button id="pingBtn">送出 ping</button>
-<p>測試 2：Google 登入後驗證身分（whoami）</p>
-<div id="g_id_onload"
-     data-client_id="885641043160-eo18e5l4mqt6esv6gkq2gk8n8kjmsbpo.apps.googleusercontent.com"
-     data-callback="onCredential"
-     data-auto_prompt="false"></div>
-<div class="g_id_signin" data-type="standard" data-size="large"></div>
+<p>測試 2：Google 登入後驗證身分（whoami，跳轉式登入）</p>
+<button id="loginBtn">使用 Google 帳戶登入</button>
 <pre id="out">尚未測試</pre>
 <script>
 var API_URL = 'https://script.google.com/macros/s/AKfycbxbW7wzI6qYjJ-coQ1cp6vAH6IPLVqdR8JT-cD0Qd6o8wEmMtsnOcx8JpFvVDq0X46p/exec';
+var CLIENT_ID = '885641043160-eo18e5l4mqt6esv6gkq2gk8n8kjmsbpo.apps.googleusercontent.com';
+var REDIRECT_URI = 'https://bhevantw.github.io/evan-voice-input/poc.html';
 var out = document.getElementById('out');
 function show(label, value) {
   out.textContent = label + '\n' + (typeof value === 'string' ? value : JSON.stringify(value, null, 2));
@@ -43,11 +40,40 @@ document.getElementById('pingBtn').addEventListener('click', async function () {
   try { show('ping 結果', await callApi({ action: 'ping' })); }
   catch (err) { show('ping 失敗', String(err)); }
 });
-async function onCredential(response) {
+document.getElementById('loginBtn').addEventListener('click', function () {
+  var nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  sessionStorage.setItem('poc_nonce', nonce);
+  var params = new URLSearchParams({
+    client_id: CLIENT_ID,
+    redirect_uri: REDIRECT_URI,
+    response_type: 'id_token',
+    scope: 'openid email profile',
+    nonce: nonce,
+    prompt: 'select_account'
+  });
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + params.toString();
+});
+(function handleRedirect() {
+  if (!location.hash || location.hash.indexOf('id_token=') === -1) return;
+  var hash = new URLSearchParams(location.hash.slice(1));
+  var idToken = hash.get('id_token');
+  history.replaceState(null, '', location.pathname);
+  if (!idToken) return;
+  try {
+    var payload = JSON.parse(atob(idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (payload.nonce !== sessionStorage.getItem('poc_nonce')) {
+      show('whoami 失敗', 'nonce 不符');
+      return;
+    }
+  } catch (err) {
+    show('whoami 失敗', '憑證解析錯誤：' + err);
+    return;
+  }
   show('whoami 送出中…', '');
-  try { show('whoami 結果', await callApi({ action: 'whoami', idToken: response.credential })); }
-  catch (err) { show('whoami 失敗', String(err)); }
-}
+  callApi({ action: 'whoami', idToken: idToken })
+    .then(function (r) { show('whoami 結果', r); })
+    .catch(function (err) { show('whoami 失敗', String(err)); });
+})();
 </script>
 </body>
 </html>
