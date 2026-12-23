@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="家計簿">
+<title>Evan &amp; Lydia 家計簿</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#22252a;--muted:#7a7f87;--line:#e7e2d8;--accent:#0f766e;--accent2:#115e59;--danger:#c2410c;--income:#15803d;--expense:#b91c1c;--chip:#eef6f5}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;background:rgba(246,244,239,.92);backdrop-filter:blur(8px);padding:14px 16px 8px;z-index:5}
+h1{font-size:20px;margin:0}
+.sub{color:var(--muted);font-size:13px;margin-top:2px}
+main{padding:8px 16px 16px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.row{display:flex;gap:10px;align-items:center}
+.grow{flex:1}
+button{font:inherit;border:0;border-radius:12px;padding:12px 16px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+button.secondary{background:var(--chip);color:var(--accent2)}
+button.ghost{background:transparent;color:var(--muted);padding:8px}
+button.danger{background:#fff1e8;color:var(--danger)}
+button:disabled{opacity:.5}
+input,select,textarea{font:inherit;width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
+label{font-size:13px;color:var(--muted);display:block;margin:12px 0 6px}
+.summary{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;text-align:center}
+.summary .num{font-size:18px;font-weight:700}
+.summary .lbl{font-size:12px;color:var(--muted)}
+.income{color:var(--income)} .expense{color:var(--expense)}
+.tx{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.tx:last-child{border-bottom:0}
+.tx .amt{font-weight:700;white-space:nowrap}
+.tx .meta{color:var(--muted);font-size:13px;margin-top:2px}
+.tag{display:inline-block;background:var(--chip);color:var(--accent2);border-radius:999px;padding:2px 8px;font-size:12px;margin-right:4px}
+.tag.unpaid{background:#fff1e8;color:var(--danger)}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:10}
+nav button{background:none;color:var(--muted);border-radius:0;padding:12px 0 10px;font-size:14px}
+nav button.active{color:var(--accent);font-weight:700}
+.hidden{display:none!important}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end}
+.modal{background:#fff;width:100%;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+.entry{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));background:#22252a;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;max-width:90vw;text-align:center}
+.budget-bar{height:8px;background:#eee;border-radius:999px;overflow:hidden;margin-top:6px}
+.budget-bar>div{height:100%;background:var(--accent)}
+.budget-bar>div.over{background:var(--danger)}
+.big-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big-actions button{padding:18px 10px;font-size:16px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Evan &amp; Lydia 家計簿</h1>
+  <div class="sub" id="userLine">尚未登入</div>
+</header>
+<main>
+  <section id="loginView" class="card">
+    <p>用 Google 帳戶登入後使用。只有 Evan 和 Lydia 的帳號可以存取。</p>
+    <button id="loginBtn" style="width:100%">使用 Google 帳戶登入</button>
+  </section>
+
+  <section id="tab-home" class="hidden">
+    <div class="card">
+      <div class="row">
+        <select id="monthSelect" class="grow" aria-label="月份"></select>
+        <button class="secondary" id="refreshBtn">重新整理</button>
+      </div>
+      <div class="summary" style="margin-top:14px">
+        <div><div class="num income" id="sumIncome">-</div><div class="lbl">收入</div></div>
+        <div><div class="num expense" id="sumExpense">-</div><div class="lbl">支出</div></div>
+        <div><div class="num" id="sumNet">-</div><div class="lbl">結餘</div></div>
+      </div>
+    </div>
+    <div class="card"><div id="txList">載入中…</div></div>
+  </section>
+
+  <section id="tab-add" class="hidden">
+    <div class="card">
+      <div class="big-actions">
+        <button id="micBtn">🎙 語音記帳</button>
+        <button id="photoBtn" class="secondary">📷 拍發票</button>
+      </div>
+      <input type="file" id="photoInput" accept="image/*" class="hidden">
+      <label>一句話記帳（也可以打字）</label>
+      <div class="row">
+        <input id="voiceText" class="grow" placeholder="例：全聯買菜 850，Lydia 代付">
+        <button id="parseBtn">AI 解析</button>
+      </div>
+      <div class="sub" id="voiceStatus"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin:0">手動新增</h3>
+      <label>日期</label><input type="date" id="fDate">
+      <label>類型</label>
+      <select id="fType"><option value="expense">支出</option><option value="income">收入</option></select>
+      <label>分類</label><select id="fCategory"></select>
+      <label>子分類</label><select id="fSubcategory"></select>
+      <label>金額（TWD）</label><input type="number" id="fAmount" inputmode="decimal" min="0">
+      <label>付款人</label>
+      <select id="fPayer"><option>Evan 代墊</option><option>Lydia 代墊</option><option>共同</option></select>
+      <label>備註</label><input id="fNote" placeholder="選填">
+      <button id="addBtn" style="width:100%;margin-top:16px">新增</button>
+    </div>
+  </section>
+
+  <section id="tab-budget" class="hidden">
+    <div class="card"><div id="budgetList">載入中…</div></div>
+  </section>
+
+  <section id="tab-settle" class="hidden">
+    <div class="card">
+      <h3 style="margin:0 0 8px">未還款項</h3>
+      <div class="sub" id="settleSummary"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="secondary grow" data-settle="Evan 代墊">結清 Evan 代墊</button>
+        <button class="secondary grow" data-settle="Lydia 代墊">結清 Lydia 代墊</button>
+      </div>
+    </div>
+    <div class="card"><div id="unpaidList">載入中…</div></div>
+  </section>
+</main>
+
+<nav id="tabBar" class="hidden">
+  <button data-tab="home" class="active">明細</button>
+  <button data-tab="add">記帳</button>
+  <button data-tab="budget">預算</button>
+  <button data-tab="settle">請款</button>
+</nav>
+
+<div id="modalBg" class="modal-bg hidden"><div class="modal" id="modalBody"></div></div>
+<div id="toast" class="hidden"></div>
+
+<script>
+var API_URL = 'https://script.google.com/macros/s/AKfycbwFObxdTiJSWwhrurjnCdfY0rqOQ45wnYKFPKEZLEVzWCC0JUCwGOvtpwK0aMXidxv5oQ/exec';
+var CLIENT_ID = '885641043160-eo18e5l4mqt6esv6gkq2gk8n8kjmsbpo.apps.googleusercontent.com';
+var REDIRECT_URI = 'https://bhevantw.github.io/evan-voice-input/app.html';
+var state = { idToken: null, email: null, data: null, unpaid: null };
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function fmt(n) { return 'NT$' + Math.round(Number(n) || 0).toLocaleString('zh-TW'); }
+var toastTimer = null;
+function toast(msg) {
+  var t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.add('hidden'); }, 3200);
+}
+async function api(action, args) {
+  var resp = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: action, idToken: state.idToken, args: args || [] }),
+    redirect: 'follow'
+  });
+  var data = await resp.json();
+  if (!data.ok) {
+    if (data.error === 'unauthorized') { logout('登入已過期，請重新登入'); }
+    throw new Error(data.error || '發生錯誤');
+  }
+  return data.result !== undefined ? data.result : data;
+}
+function tokenPayload(t) {
+  try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); }
+  catch (e) { return null; }
+}
+function setToken(t) {
+  state.idToken = t;
+  var p = tokenPayload(t);
+  state.email = p && p.email;
+  sessionStorage.setItem('id_token', t);
+  $('userLine').textContent = state.email || '';
+  $('loginView').classList.add('hidden');
+  $('tabBar').classList.remove('hidden');
+  showTab('home');
+  loadData();
+}
+function logout(msg) {
+  state.idToken = null; state.email = null;
+  sessionStorage.removeItem('id_token');
+  $('userLine').textContent = '尚未登入';
+  $('loginView').classList.remove('hidden');
+  $('tabBar').classList.add('hidden');
+  ['home', 'add', 'budget', 'settle'].forEach(function (t) { $('tab-' + t).classList.add('hidden'); });
+  if (msg) toast(msg);
+}
+$('loginBtn').addEventListener('click', function () {
+  var nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  sessionStorage.setItem('oauth_nonce', nonce);
+  var params = new URLSearchParams({
+    client_id: CLIENT_ID, redirect_uri: REDIRECT_URI,
+    response_type: 'id_token', scope: 'openid email profile',
+    nonce: nonce, prompt: 'select_account'
+  });
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + params.toString();
+});
+(function initAuth() {
+  if (location.hash.indexOf('id_token=') !== -1) {
+    var hash = new URLSearchParams(location.hash.slice(1));
+    var t = hash.get('id_token');
+    history.replaceState(null, '', location.pathname);
+    var p = t && tokenPayload(t);
+    if (p && p.nonce === sessionStorage.getItem('oauth_nonce')) { setToken(t); return; }
+    toast('登入驗證失敗，請再試一次');
+  }
+  var saved = sessionStorage.getItem('id_token');
+  var sp = saved && tokenPayload(saved);
+  if (sp && sp.exp * 1000 > Date.now() + 60000) setToken(saved);
+})();
+function showTab(name) {
+  ['home', 'add', 'budget', 'settle'].forEach(function (t) {
+    $('tab-' + t).classList.toggle('hidden', t !== name);
+  });
+  document.querySelectorAll('#tabBar button').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.tab === name);
+  });
+  if (name === 'settle') loadUnpaid();
+  if (name === 'budget') renderBudgets();
+}
+document.querySelectorAll('#tabBar button').forEach(function (b) {
+  b.addEventListener('click', function () { showTab(b.dataset.tab); });
+});
+async function loadData(month) {
+  try {
+    $('txList').textContent = '載入中…';
+    state.data = await api('getAppData', month ? [month] : []);
+    renderHome(); fillCategories();
+  } catch (e) { toast('載入失敗：' + e.message); }
+}
+function renderHome() {
+  var d = state.data; if (!d) return;
+  var sel = $('monthSelect');
+  sel.innerHTML = (d.months || []).map(function (m) {
+    return '<option value="' + esc(m) + '"' + (m === d.selectedMonth ? ' selected' : '') + '>' + esc(m) + '</option>';
+  }).join('');
+  var inc = 0, exp = 0;
+  (d.monthTransactions || []).forEach(function (t) {
+    if (t.type === 'income') inc += Number(t.amount) || 0; else exp += Number(t.amount) || 0;
+  });
+  $('sumIncome').textContent = fmt(inc);
+  $('sumExpense').textContent = fmt(exp);
+  $('sumNet').textContent = fmt(inc - exp);
+  $('txList').innerHTML = (d.monthTransactions || []).length
+    ? d.monthTransactions.map(txHtml).join('') : '<div class="sub">這個月還沒有紀錄</div>';
+  bindTxButtons($('txList'));
+}
+function txHtml(t) {
+  var sign = t.type === 'income' ? '+' : '-';
+  var cls = t.type === 'income' ? 'income' : 'expense';
+  var unpaid = t.status === '未還';
+  return '<div class="tx"><div class="grow">' +
+    '<div><span class="tag">' + esc(t.category) + (t.subcategory ? '／' + esc(t.subcategory) : '') + '</span>' +
+    (unpaid ? '<span class="tag unpaid">未還</span>' : '') + '</div>' +
+    '<div class="meta">' + esc(t.date) + ' · ' + esc(t.payer || '') + (t.note ? ' · ' + esc(t.note) : '') + '</div></div>' +
+    '<div style="text-align:right"><div class="amt ' + cls + '">' + sign + fmt(t.amount) + '</div>' +
+    '<button class="ghost" data-edit="' + esc(t.id) + '">編輯</button>' +
+    (unpaid ? '<button class="ghost" data-toggle="' + esc(t.id) + '">標記已還</button>' : '') +
+    '</div></div>';
+}
+function findTx(id) {
+  var all = ((state.data && state.data.monthTransactions) || []).concat(state.unpaid || []);
+  return all.filter(function (t) { return String(t.id) === String(id); })[0];
+}
+function bindTxButtons(root) {
+  root.querySelectorAll('[data-edit]').forEach(function (b) {
+    b.addEventListener('click', function () { openEdit(findTx(b.dataset.edit)); });
+  });
+  root.querySelectorAll('[data-toggle]').forEach(function (b) {
+    b.addEventListener('click', async function () {
+      try { await api('toggleSettleStatus', [b.dataset.toggle]); toast('已更新'); loadData(state.data.selectedMonth); loadUnpaid(); }
+      catch (e) { toast('失敗：' + e.message); }
+    });
+  });
+}
+$('monthSelect').addEventListener('change', function () { loadData(this.value); });
+$('refreshBtn').addEventListener('click', function () { loadData(state.data && state.data.selectedMonth); });
+
+function fillCategories() {
+  var d = state.data; if (!d) return;
+  $('fCategory').innerHTML = (d.categories || []).map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
+  fillSubcats();
+  if (!$('fDate').value) $('fDate').value = d.today || new Date().toISOString().slice(0, 10);
+}
+function fillSubcats() {
+  var b = state.data && state.data.budgets && state.data.budgets[$('fCategory').value];
+  var subs = (b && b.subcats) || [];
+  $('fSubcategory').innerHTML = subs.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') || '<option value="">（無）</option>';
+}
+$('fCategory').addEventListener('change', fillSubcats);
+$('addBtn').addEventListener('click', async function () {
+  var amt = Number($('fAmount').value);
+  if (!amt || amt <= 0) { toast('請輸入金額'); return; }
+  var tx = {
+    date: $('fDate').value, type: $('fType').value, category: $('fCategory').value,
+    subcategory: $('fSubcategory').value, origAmount: amt, amount: amt, rate: 1,
+    payer: $('fPayer').value, currency: 'TWD', project: '', note: $('fNote').value
+  };
+  try {
+    var r = await api('addTransaction', [tx]);
+    if (r && r.ok === false) throw new Error(r.error || '新增失敗');
+    toast('已新增'); $('fAmount').value = ''; $('fNote').value = '';
+    loadData(state.data.selectedMonth); showTab('home');
+  } catch (e) { toast('新增失敗：' + e.message); }
+});
+
+function openModal(html) { $('modalBody').innerHTML = html; $('modalBg').classList.remove('hidden'); }
+function closeModal() { $('modalBg').classList.add('hidden'); }
+$('modalBg').addEventListener('click', function (e) { if (e.target === this) closeModal(); });
+
+function openEdit(t) {
+  if (!t) return;
+  var cats = (state.data.categories || []).map(function (c) {
+    return '<option' + (c === t.category ? ' selected' : '') + '>' + esc(c) + '</option>';
+  }).join('');
+  openModal('<h3 style="margin:0">編輯紀錄</h3>' +
+    '<label>日期</label><input type="date" id="eDate" value="' + esc(t.date) + '">' +
+    '<label>分類</label><select id="eCategory">' + cats + '</select>' +
+    '<label>子分類</label><input id="eSubcategory" value="' + esc(t.subcategory || '') + '">' +
+    '<label>金額（TWD）</label><input type="number" id="eAmount" inputmode="decimal" value="' + esc(t.amount) + '">' +
+    '<label>付款人</label><select id="ePayer">' +
+    ['Evan 代墊', 'Lydia 代墊', '共同'].map(function (p) { return '<option' + (p === t.payer ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select>' +
+    '<label>狀態</label><select id="eStatus">' +
+    ['未還', '已還'].map(function (s) { return '<option' + (s === t.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
+    '<label>備註</label><input id="eNote" value="' + esc(t.note || '') + '">' +
+    '<div class="row" style="margin-top:18px"><button class="danger" id="eDelete">刪除</button>' +
+    '<button class="secondary grow" id="eCancel">取消</button><button class="grow" id="eSave">儲存</button></div>');
+  $('eCancel').addEventListener('click', closeModal);
+  $('eSave').addEventListener('click', async function () {
+    try {
+      var r = await api('updateTransaction', [{
+        id: t.id, date: $('eDate').value, category: $('eCategory').value,
+        subcategory: $('eSubcategory').value, amount: Number($('eAmount').value),
+        currency: t.currency || 'TWD', payer: $('ePayer').value,
+        status: $('eStatus').value, note: $('eNote').value
+      }]);
+      if (r && r.ok === false) throw new Error(r.error || '儲存失敗');
+      closeModal(); toast('已儲存'); loadData(state.data.selectedMonth); loadUnpaid();
+    } catch (e) { toast('儲存失敗：' + e.message); }
+  });
+  $('eDelete').addEventListener('click', async function () {
+    if (!confirm('確定刪除這筆紀錄？')) return;
+    try {
+      var r = await api('deleteTransaction', [t.id]);
+      if (r && r.ok === false) throw new Error(r.error || '刪除失敗');
+      closeModal(); toast('已刪除'); loadData(state.data.selectedMonth); loadUnpaid();
+    } catch (e) { toast('刪除失敗：' + e.message); }
+  });
+}
+
+function renderBudgets() {
+  var d = state.data; if (!d) return;
+  var spent = {};
+  (d.monthTransactions || []).forEach(function (t) {
+    if (t.type !== 'income') spent[t.category] = (spent[t.category] || 0) + (Number(t.amount) || 0);
+  });
+  var names = Object.keys(d.budgets || {});
+  $('budgetList').innerHTML = '<h3 style="margin:0 0 4px">預算（' + esc(d.selectedMonth) + '）</h3>' + names.map(function (name) {
+    var b = d.budgets[name], used = spent[name] || 0;
+    var pct = b.budget > 0 ? Math.min(100, used / b.budget * 100) : 0;
+    return '<div style="padding:12px 0;border-bottom:1px solid var(--line)">' +
+      '<div class="row"><div class="grow"><b>' + esc(name) + '</b>' +
+      '<div class="meta sub">已用 ' + fmt(used) + '／預算 ' + fmt(b.budget) + '</div></div>' +
+      '<button class="secondary" data-budget="' + esc(name) + '">修改</button></div>' +
+      '<div class="budget-bar"><div class="' + (used > b.budget && b.budget > 0 ? 'over' : '') + '" style="width:' + pct + '%"></div></div></div>';
+  }).join('');
+  $('budgetList').querySelectorAll('[data-budget]').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      var name = btn.dataset.budget;
+      var v = prompt('「' + name + '」每月預算（TWD）', state.data.budgets[name].budget);
+      if (v === null) return;
+      try {
+        var r = await api('updateBudget', [name, Number(v)]);
+        if (r && r.ok === false) throw new Error(r.error || '更新失敗');
+        toast('預算已更新'); loadData(state.data.selectedMonth).then(renderBudgets);
+      } catch (e) { toast('更新失敗：' + e.message); }
+    });
+  });
+}
+
+async function loadUnpaid() {
+  try {
+    state.unpaid = await api('getAllUnpaidTransactions', []);
+    var byPayer = {};
+    state.unpaid.forEach(function (t) { byPayer[t.payer] = (byPayer[t.payer] || 0) + (Number(t.amount) || 0); });
+    $('settleSummary').textContent = state.unpaid.length
+      ? Object.keys(byPayer).map(function (p) { return p + ' 未還 ' + fmt(byPayer[p]); }).join('；')
+      : '目前沒有未還款項';
+    $('unpaidList').innerHTML = state.unpaid.length ? state.unpaid.map(txHtml).join('') : '<div class="sub">全部結清了 🎉</div>';
+    bindTxButtons($('unpaidList'));
+  } catch (e) { toast('載入失敗：' + e.message); }
+}
+document.querySelectorAll('[data-settle]').forEach(function (b) {
+  b.addEventListener('click', async function () {
+    if (!confirm('結清所有「' + b.dataset.settle + '」未還款項？')) return;
+    try {
+      var r = await api('settlePerson', [b.dataset.settle, null]);
+      toast('已結清 ' + (r.count || 0) + ' 筆，共 ' + fmt(r.total || 0));
+      loadUnpaid(); loadData(state.data && state.data.selectedMonth);
+    } catch (e) { toast('結清失敗：' + e.message); }
+  });
+});
+// 語音（頁內辨識，不再跳頁）＋拍照＋AI 解析審核
+var recognition = null;
+$('micBtn').addEventListener('click', function () {
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { toast('這個瀏覽器不支援語音辨識，請用鍵盤語音輸入'); $('voiceText').focus(); return; }
+  if (recognition) { recognition.stop(); return; }
+  recognition = new SR();
+  recognition.lang = 'zh-TW'; recognition.interimResults = true; recognition.continuous = false;
+  $('micBtn').textContent = '⏹ 停止';
+  $('voiceStatus').textContent = '聆聽中，請說話…';
+  recognition.onresult = function (e) {
+    var text = '';
+    for (var i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
+    $('voiceText').value = text;
+  };
+  recognition.onerror = function (e) {
+    $('voiceStatus').textContent = '語音辨識失敗（' + e.error + '），可改用鍵盤語音輸入';
+  };
+  recognition.onend = function () {
+    recognition = null; $('micBtn').textContent = '🎙 語音記帳';
+    if ($('voiceText').value.trim()) { $('voiceStatus').textContent = ''; parseVoice(); }
+    else $('voiceStatus').textContent = '';
+  };
+  recognition.start();
+});
+$('parseBtn').addEventListener('click', parseVoice);
+$('voiceText').addEventListener('keydown', function (e) { if (e.key === 'Enter') parseVoice(); });
+async function parseVoice() {
+  var text = $('voiceText').value.trim();
+  if (!text) { toast('先說一句或打字'); return; }
+  $('parseBtn').disabled = true; $('voiceStatus').textContent = 'AI 解析中…';
+  try {
+    var parsed = await api('parseVoiceText', [text]);
+    $('voiceText').value = ''; $('voiceStatus').textContent = '';
+    openReview(parsed);
+  } catch (e) { $('voiceStatus').textContent = ''; toast('解析失敗：' + e.message); }
+  $('parseBtn').disabled = false;
+}
+$('photoBtn').addEventListener('click', function () { $('photoInput').click(); });
+$('photoInput').addEventListener('change', async function () {
+  var file = this.files[0]; this.value = '';
+  if (!file) return;
+  $('voiceStatus').textContent = '照片處理中…';
+  try {
+    var img = await createImageBitmap(file);
+    var scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    var dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    $('voiceStatus').textContent = 'AI 辨識發票中…';
+    var parsed = await api('parseReceiptImage', [dataUrl.split(',')[1], 'image/jpeg']);
+    $('voiceStatus').textContent = '';
+    openReview(parsed);
+  } catch (e) { $('voiceStatus').textContent = ''; toast('辨識失敗：' + e.message); }
+});
+function openReview(parsed) {
+  var entries = parsed.entries || [];
+  var cats = state.data ? state.data.categories || [] : [];
+  var html = '<h3 style="margin:0">AI 辨識結果，確認後儲存</h3>' +
+    '<label>日期</label><input type="date" id="rDate" value="' + esc(parsed.date || (state.data && state.data.today) || '') + '">' +
+    '<label>付款人</label><select id="rPayer">' +
+    ['Evan 代墊', 'Lydia 代墊', '共同'].map(function (p) { return '<option' + (p === parsed.payer ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select>' +
+    '<div style="margin-top:14px">' + entries.map(function (en, i) {
+      return '<div class="entry">' +
+        '<div class="row"><select data-r="category" data-i="' + i + '" class="grow">' +
+        cats.map(function (c) { return '<option' + (c === en.category ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' +
+        '<input data-r="amount" data-i="' + i + '" type="number" inputmode="decimal" value="' + esc(en.amount) + '" style="width:120px"></div>' +
+        '<label>子分類</label><input data-r="subcategory" data-i="' + i + '" value="' + esc(en.subcategory || '') + '">' +
+        '<label>備註</label><input data-r="note" data-i="' + i + '" value="' + esc(en.note || '') + '">' +
+        '<input type="hidden" data-r="type" data-i="' + i + '" value="' + esc(en.type || 'expense') + '">' +
+        '</div>';
+    }).join('') + '</div>' +
+    '<div class="sub">總計 ' + fmt(parsed.total || entries.reduce(function (s, e) { return s + (Number(e.amount) || 0); }, 0)) + '（' + esc(parsed.currency || 'TWD') + '）</div>' +
+    '<div class="row" style="margin-top:16px"><button class="secondary grow" id="rCancel">取消</button>' +
+    '<button class="grow" id="rSave">儲存 ' + entries.length + ' 筆</button></div>';
+  openModal(html);
+  $('rCancel').addEventListener('click', closeModal);
+  $('rSave').addEventListener('click', async function () {
+    var txList = entries.map(function (en, i) {
+      function val(k) { return document.querySelector('[data-r="' + k + '"][data-i="' + i + '"]').value; }
+      var amt = Number(val('amount'));
+      return {
+        date: $('rDate').value, type: val('type'), category: val('category'),
+        subcategory: val('subcategory'), origAmount: amt, amount: amt, rate: 1,
+        payer: $('rPayer').value, currency: parsed.currency || 'TWD', project: '', note: val('note')
+      };
+    }).filter(function (t) { return t.amount > 0; });
+    if (!txList.length) { toast('沒有可儲存的金額'); return; }
+    try {
+      var r = await api('addTransactionsBatch', [txList]);
+      if (r && r.ok === false) throw new Error(r.error || '儲存失敗');
+      closeModal(); toast('已儲存 ' + txList.length + ' 筆');
+      loadData(state.data.selectedMonth); showTab('home');
+    } catch (e) { toast('儲存失敗：' + e.message); }
+  });
+}
+</script>
+</body>
+</html>
