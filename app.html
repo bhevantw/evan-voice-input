@@ -92,7 +92,7 @@ nav button.active{background:linear-gradient(135deg,#4f7cff,#7a5cff);color:#fff;
     <div class="card"><div id="txList">載入中…</div></div>
   </section>
 
-  <section id="tab-add">
+  <section id="tab-add" class="hidden">
     <div class="card">
       <div class="big-actions">
         <button id="micBtn">🎙 語音記帳</button>
@@ -191,7 +191,7 @@ function setToken(t) {
   $('userLine').textContent = state.email || '';
   $('loginView').classList.add('hidden');
   $('tabBar').classList.remove('hidden');
-  showTab('home');
+  showTab('add');
   loadData();
 }
 function logout(msg) {
