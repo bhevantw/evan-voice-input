@@ -49,6 +49,21 @@ nav button.active{color:var(--accent);font-weight:700}
 .budget-bar>div.over{background:var(--danger)}
 .big-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .big-actions button{padding:18px 10px;font-size:16px}
+#overlay{position:fixed;inset:0;background:rgba(20,24,40,.55);display:none;align-items:center;justify-content:center;z-index:99}
+#overlay.show{display:flex}
+.ov-box{background:#fff;border-radius:20px;padding:28px 36px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.spinner{width:44px;height:44px;margin:0 auto 14px;border:5px solid #e3e8f5;border-top-color:#4f7cff;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ov-text{font-size:16px;color:#223;font-weight:600}
+.dots::after{content:'';animation:dots 1.2s steps(4) infinite}
+@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+body{background:linear-gradient(180deg,#eef3ff,#f7f8fc 220px)}
+header{background:linear-gradient(135deg,#4f7cff,#7a5cff);color:#fff;border-radius:0 0 22px 22px;padding:18px 16px 14px;box-shadow:0 6px 20px rgba(79,124,255,.35)}
+header h1{color:#fff}
+.card{border-radius:18px;box-shadow:0 4px 16px rgba(30,40,80,.08);border:1px solid #e8ecf6}
+button.primary{background:linear-gradient(135deg,#4f7cff,#7a5cff);border-radius:14px;box-shadow:0 4px 12px rgba(79,124,255,.35)}
+#micBtn{font-size:19px;padding:16px}
+nav button.active{background:linear-gradient(135deg,#4f7cff,#7a5cff);color:#fff;border-radius:12px}
 </style>
 </head>
 <body>
@@ -77,7 +92,7 @@ nav button.active{color:var(--accent);font-weight:700}
     <div class="card"><div id="txList">載入中…</div></div>
   </section>
 
-  <section id="tab-add" class="hidden">
+  <section id="tab-add">
     <div class="card">
       <div class="big-actions">
         <button id="micBtn">🎙 語音記帳</button>
@@ -124,8 +139,8 @@ nav button.active{color:var(--accent);font-weight:700}
 </main>
 
 <nav id="tabBar" class="hidden">
-  <button data-tab="home" class="active">明細</button>
-  <button data-tab="add">記帳</button>
+  <button data-tab="add" class="active">記帳</button>
+  <button data-tab="home">明細</button>
   <button data-tab="budget">預算</button>
   <button data-tab="settle">請款</button>
 </nav>
@@ -144,6 +159,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 function catName(c) { return typeof c === 'string' ? c : (c && (c.name || c.category)) || ''; }
 function fmt(n) { return 'NT$' + Math.round(Number(n) || 0).toLocaleString('zh-TW'); }
 var toastTimer = null;
+function showOverlay(msg) { $('ovText').innerHTML = esc(msg) + '<span class="dots"></span>'; $('overlay').classList.add('show'); }
+function hideOverlay() { $('overlay').classList.remove('show'); }
 function toast(msg) {
   var t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
   clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.add('hidden'); }, 3200);
@@ -426,7 +443,7 @@ $('micBtn').addEventListener('click', async function () {
     mediaRecorder.onstop = async function () {
       var type = mediaRecorder.mimeType || mime || 'audio/mp4';
       var blob = new Blob(audioChunks, { type: type });
-      resetMic('AI 辨識錄音中…');
+      resetMic(''); showOverlay('AI 辨識錄音中');
       try {
         var base64 = await new Promise(function (resolve, reject) {
           var r = new FileReader();
@@ -434,10 +451,10 @@ $('micBtn').addEventListener('click', async function () {
           r.onerror = reject;
           r.readAsDataURL(blob);
         });
-        var parsed = await api('parseVoiceAudio', [base64, type.split(';')[0]]);
+        var parsed = await api('parseVoiceAudio', [base64, type.split(';')[0]]); hideOverlay();
         $('voiceStatus').textContent = '';
         openReview(parsed);
-      } catch (e) { $('voiceStatus').textContent = ''; toast('錄音辨識失敗：' + e.message); }
+      } catch (e) { hideOverlay(); $('voiceStatus').textContent = ''; toast('錄音辨識失敗：' + e.message); }
     };
     mediaRecorder.start();
     $('micBtn').textContent = '⏹ 說完點我';
@@ -451,9 +468,10 @@ $('voiceText').addEventListener('keydown', function (e) { if (e.key === 'Enter')
 async function parseVoice() {
   var text = $('voiceText').value.trim();
   if (!text) { toast('先說一句或打字'); return; }
-  $('parseBtn').disabled = true; $('voiceStatus').textContent = 'AI 解析中…';
+  $('parseBtn').disabled = true; showOverlay('AI 解析中');
   try {
     var parsed = await api('parseVoiceText', [text]);
+    hideOverlay();
     $('voiceText').value = ''; $('voiceStatus').textContent = '';
     openReview(parsed);
   } catch (e) { $('voiceStatus').textContent = ''; toast('解析失敗：' + e.message); }
@@ -473,6 +491,7 @@ $('photoInput').addEventListener('change', async function () {
     var dataUrl = canvas.toDataURL('image/jpeg', 0.85);
     $('voiceStatus').textContent = 'AI 辨識發票中…';
     var parsed = await api('parseReceiptImage', [dataUrl.split(',')[1], 'image/jpeg']);
+    hideOverlay();
     $('voiceStatus').textContent = '';
     openReview(parsed);
   } catch (e) { $('voiceStatus').textContent = ''; toast('辨識失敗：' + e.message); }
