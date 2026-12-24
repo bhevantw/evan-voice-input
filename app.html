@@ -401,49 +401,50 @@ document.querySelectorAll('[data-settle]').forEach(function (b) {
   });
 });
 // 語音（頁內辨識，不再跳頁）＋拍照＋AI 解析審核
-var recognition = null;
-var voiceBusy = false;
+var mediaRecorder = null;
+var mediaStream = null;
+var audioChunks = [];
 function resetMic(msg) {
-  recognition = null; voiceBusy = false;
+  mediaRecorder = null;
+  if (mediaStream) { mediaStream.getTracks().forEach(function (t) { t.stop(); }); mediaStream = null; }
   $('micBtn').textContent = '🎙 語音記帳';
   if (msg !== undefined) $('voiceStatus').textContent = msg;
 }
-$('micBtn').addEventListener('click', function () {
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { toast('這個瀏覽器不支援語音辨識，請用鍵盤語音輸入'); $('voiceText').focus(); return; }
-  if (voiceBusy) {
-    try { recognition && recognition.abort(); } catch (e) {}
-    resetMic('已停止，再點一次開始');
-    return;
+$('micBtn').addEventListener('click', async function () {
+  if (mediaRecorder && mediaRecorder.state === 'recording') { mediaRecorder.stop(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    toast('這個瀏覽器不支援錄音，請用鍵盤語音輸入'); $('voiceText').focus(); return;
   }
-  voiceBusy = true;
-  $('micBtn').textContent = '⏹ 停止';
-  $('voiceStatus').textContent = '啟動麥克風中…';
-  $('voiceText').value = '';
-  setTimeout(function () {
-    if (!voiceBusy) return;
-    try {
-      recognition = new SR();
-      recognition.lang = 'zh-TW'; recognition.interimResults = true; recognition.continuous = false;
-      recognition.onstart = function () { $('voiceStatus').textContent = '聆聽中，請說話…'; };
-      recognition.onresult = function (e) {
-        var text = '';
-        for (var i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
-        $('voiceText').value = text;
-      };
-      recognition.onerror = function (e) {
-        resetMic('語音辨識失敗（' + e.error + '），再點一次或用鍵盤語音輸入');
-      };
-      recognition.onend = function () {
-        var hasText = $('voiceText').value.trim();
-        resetMic('');
-        if (hasText) parseVoice();
-      };
-      recognition.start();
-    } catch (e) {
-      resetMic('語音啟動失敗，請再點一次');
-    }
-  }, 300);
+  try {
+    $('voiceStatus').textContent = '啟動麥克風中…';
+    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    var mime = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4'
+      : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+    mediaRecorder = mime ? new MediaRecorder(mediaStream, { mimeType: mime }) : new MediaRecorder(mediaStream);
+    audioChunks = [];
+    mediaRecorder.ondataavailable = function (e) { if (e.data.size) audioChunks.push(e.data); };
+    mediaRecorder.onstop = async function () {
+      var type = mediaRecorder.mimeType || mime || 'audio/mp4';
+      var blob = new Blob(audioChunks, { type: type });
+      resetMic('AI 辨識錄音中…');
+      try {
+        var base64 = await new Promise(function (resolve, reject) {
+          var r = new FileReader();
+          r.onload = function () { resolve(String(r.result).split(',')[1]); };
+          r.onerror = reject;
+          r.readAsDataURL(blob);
+        });
+        var parsed = await api('parseVoiceAudio', [base64, type.split(';')[0]]);
+        $('voiceStatus').textContent = '';
+        openReview(parsed);
+      } catch (e) { $('voiceStatus').textContent = ''; toast('錄音辨識失敗：' + e.message); }
+    };
+    mediaRecorder.start();
+    $('micBtn').textContent = '⏹ 說完點我';
+    $('voiceStatus').textContent = '錄音中，說完再點一次按鈕…';
+  } catch (e) {
+    resetMic('麥克風啟動失敗，請允許麥克風權限後再試');
+  }
 });
 $('parseBtn').addEventListener('click', parseVoice);
 $('voiceText').addEventListener('keydown', function (e) { if (e.key === 'Enter') parseVoice(); });
