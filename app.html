@@ -428,7 +428,7 @@ function resetMic(msg) {
   if (msg !== undefined) $('voiceStatus').textContent = msg;
 }
 $('micBtn').addEventListener('click', async function () {
-  if (mediaRecorder && mediaRecorder.state === 'recording') { mediaRecorder.stop(); return; }
+  if (mediaRecorder && mediaRecorder.state === 'recording') { showOverlay('AI 辨識錄音中'); window.__recTimer = setTimeout(function () { hideOverlay(); resetMic('錄音結束處理逾時，請再試一次'); }, 30000); try { mediaRecorder.requestData(); } catch (e) {} mediaRecorder.stop(); return; }
   if (!navigator.mediaDevices || !window.MediaRecorder) {
     toast('這個瀏覽器不支援錄音，請用鍵盤語音輸入'); $('voiceText').focus(); return;
   }
@@ -440,7 +440,7 @@ $('micBtn').addEventListener('click', async function () {
     mediaRecorder = mime ? new MediaRecorder(mediaStream, { mimeType: mime }) : new MediaRecorder(mediaStream);
     audioChunks = [];
     mediaRecorder.ondataavailable = function (e) { if (e.data.size) audioChunks.push(e.data); };
-    mediaRecorder.onstop = async function () {
+    mediaRecorder.onstop = async function () { clearTimeout(window.__recTimer);
       var type = mediaRecorder.mimeType || mime || 'audio/mp4';
       var blob = new Blob(audioChunks, { type: type });
       resetMic(''); showOverlay('AI 辨識錄音中');
@@ -456,7 +456,8 @@ $('micBtn').addEventListener('click', async function () {
         openReview(parsed);
       } catch (e) { hideOverlay(); $('voiceStatus').textContent = ''; toast('錄音辨識失敗：' + e.message); }
     };
-    mediaRecorder.start();
+    mediaRecorder.onerror = function (e) { hideOverlay(); resetMic('錄音錯誤，請再試一次'); };
+    mediaRecorder.start(250);
     $('micBtn').textContent = '⏹ 說完點我';
     $('voiceStatus').textContent = '錄音中，說完再點一次按鈕…';
   } catch (e) {
