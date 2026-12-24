@@ -284,9 +284,7 @@ function fillCategories() {
   if (!$('fDate').value) $('fDate').value = d.today || new Date().toISOString().slice(0, 10);
 }
 function fillSubcats() {
-  var b = state.data && state.data.budgets && state.data.budgets[$('fCategory').value];
-  var subs = (b && b.subcats) || [];
-  $('fSubcategory').innerHTML = subs.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') || '<option value="">（無）</option>';
+  $('fSubcategory').innerHTML = subcatOptions($('fCategory').value, '');
 }
 $('fCategory').addEventListener('change', fillSubcats);
 $('addBtn').addEventListener('click', async function () {
@@ -404,29 +402,48 @@ document.querySelectorAll('[data-settle]').forEach(function (b) {
 });
 // 語音（頁內辨識，不再跳頁）＋拍照＋AI 解析審核
 var recognition = null;
+var voiceBusy = false;
+function resetMic(msg) {
+  recognition = null; voiceBusy = false;
+  $('micBtn').textContent = '🎙 語音記帳';
+  if (msg !== undefined) $('voiceStatus').textContent = msg;
+}
 $('micBtn').addEventListener('click', function () {
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { toast('這個瀏覽器不支援語音辨識，請用鍵盤語音輸入'); $('voiceText').focus(); return; }
-  if (recognition) { try { recognition.abort(); } catch (e) {} recognition = null; $('micBtn').textContent = '🎙 語音記帳'; return; }
-  recognition = new SR();
-  recognition.lang = 'zh-TW'; recognition.interimResults = true; recognition.continuous = false;
+  if (voiceBusy) {
+    try { recognition && recognition.abort(); } catch (e) {}
+    resetMic('已停止，再點一次開始');
+    return;
+  }
+  voiceBusy = true;
   $('micBtn').textContent = '⏹ 停止';
-  $('voiceStatus').textContent = '聆聽中，請說話…';
-  recognition.onresult = function (e) {
-    var text = '';
-    for (var i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
-    $('voiceText').value = text;
-  };
-  recognition.onerror = function (e) {
-    $('voiceStatus').textContent = '語音辨識失敗（' + e.error + '），可改用鍵盤語音輸入';
-  };
-  recognition.onend = function () {
-    recognition = null; $('micBtn').textContent = '🎙 語音記帳';
-    if ($('voiceText').value.trim()) { $('voiceStatus').textContent = ''; parseVoice(); }
-    else $('voiceStatus').textContent = '';
-  };
-  try { recognition.start(); }
-  catch (e) { recognition = null; $('micBtn').textContent = '🎙 語音記帳'; $('voiceStatus').textContent = '語音啟動失敗，請再點一次'; }
+  $('voiceStatus').textContent = '啟動麥克風中…';
+  $('voiceText').value = '';
+  setTimeout(function () {
+    if (!voiceBusy) return;
+    try {
+      recognition = new SR();
+      recognition.lang = 'zh-TW'; recognition.interimResults = true; recognition.continuous = false;
+      recognition.onstart = function () { $('voiceStatus').textContent = '聆聽中，請說話…'; };
+      recognition.onresult = function (e) {
+        var text = '';
+        for (var i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
+        $('voiceText').value = text;
+      };
+      recognition.onerror = function (e) {
+        resetMic('語音辨識失敗（' + e.error + '），再點一次或用鍵盤語音輸入');
+      };
+      recognition.onend = function () {
+        var hasText = $('voiceText').value.trim();
+        resetMic('');
+        if (hasText) parseVoice();
+      };
+      recognition.start();
+    } catch (e) {
+      resetMic('語音啟動失敗，請再點一次');
+    }
+  }, 300);
 });
 $('parseBtn').addEventListener('click', parseVoice);
 $('voiceText').addEventListener('keydown', function (e) { if (e.key === 'Enter') parseVoice(); });
@@ -462,6 +479,17 @@ $('photoInput').addEventListener('change', async function () {
 function subcatOptions(category, selected) {
   var b = state.data && state.data.budgets && state.data.budgets[category];
   var subs = ((b && b.subcats) || []).slice();
+  var catObj = ((state.data && state.data.categories) || []).filter(function (c) { return catName(c) === category; })[0];
+  if (catObj && typeof catObj === 'object') {
+    (catObj.subcats || catObj.subcategories || []).forEach(function (x) {
+      var n = typeof x === 'string' ? x : (x && (x.name || x.subcategory));
+      if (n && subs.indexOf(n) === -1) subs.push(n);
+    });
+  }
+  var hist = ((state.data && state.data.monthTransactions) || []).concat(state.unpaid || []);
+  hist.forEach(function (t) {
+    if (t.category === category && t.subcategory && subs.indexOf(t.subcategory) === -1) subs.push(t.subcategory);
+  });
   if (selected && subs.indexOf(selected) === -1) subs.unshift(selected);
   return subs.map(function (x) { return '<option' + (x === selected ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') || '<option value="">（無）</option>';
 }
