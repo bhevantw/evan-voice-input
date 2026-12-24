@@ -492,6 +492,7 @@ function subcatOptions(category, selected) {
     if (t.category === category && t.subcategory && subs.indexOf(t.subcategory) === -1) subs.push(t.subcategory);
   });
   if (selected && subs.indexOf(selected) === -1) subs.unshift(selected);
+  if (!selected && subs.length) selected = subs[0];
   return subs.map(function (x) { return '<option' + (x === selected ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') || '<option value="">（無）</option>';
 }
 function openReview(parsed) {
