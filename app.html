@@ -108,7 +108,7 @@ h1 .hico{width:34px;height:34px;border-radius:10px;vertical-align:-9px;margin-ri
         <button id="photoBtn" class="secondary">📷 拍發票</button>
       </div>
       <input type="file" id="photoInput" accept="image/*" class="hidden">
-      <label>一句話記帳（也可以打字）</label>
+      <label>💬 一句話記帳（也可以打字）</label>
       <div class="row">
         <input id="voiceText" class="grow" placeholder="例：全聯買菜 850，Lydia 代付">
         <button id="parseBtn">🤖 AI 解析</button>
@@ -117,15 +117,15 @@ h1 .hico{width:34px;height:34px;border-radius:10px;vertical-align:-9px;margin-ri
     </div>
     <div class="card">
       <h3 style="margin:0">手動新增</h3>
-      <label>日期</label><input type="date" id="fDate">
-      <label>類型</label>
-      <select id="fType"><option value="expense">支出</option><option value="income">收入</option></select>
-      <label>分類</label><select id="fCategory"></select>
-      <label>子分類</label><select id="fSubcategory"></select>
-      <label>金額（TWD）</label><input type="number" id="fAmount" inputmode="decimal" min="0">
-      <label>付款人</label>
-      <select id="fPayer"><option>Evan 代墊</option><option>Lydia 代墊</option><option>共同</option></select>
-      <label>備註</label><input id="fNote" placeholder="選填">
+      <label>📅 日期</label><input type="date" id="fDate">
+      <label>🔀 類型</label>
+      <select id="fType"><option value="expense">🛒 支出</option><option value="income">💰 收入</option></select>
+      <label>🏷️ 分類</label><select id="fCategory"></select>
+      <label>🔖 子分類</label><select id="fSubcategory"></select>
+      <label>💵 金額（TWD）</label><input type="number" id="fAmount" inputmode="decimal" min="0">
+      <label>👤 付款人</label>
+      <select id="fPayer"><option value="Evan 代墊">👨 Evan 代墊</option><option value="Lydia 代墊">👩 Lydia 代墊</option><option value="共同">👨‍👩‍👧 共同</option></select>
+      <label>📝 備註</label><input id="fNote" placeholder="選填">
       <button id="addBtn" style="width:100%;margin-top:16px">➕ 新增</button>
     </div>
   </section>
@@ -315,7 +315,7 @@ $('refreshBtn').addEventListener('click', function () { loadData(state.data && s
 
 function fillCategories() {
   var d = state.data; if (!d) return;
-  $('fCategory').innerHTML = (d.categories || []).map(function (c) { return '<option>' + esc(catName(c)) + '</option>'; }).join('');
+  $('fCategory').innerHTML = (d.categories || []).map(function (c) { var n = catName(c); return '<option value="' + esc(n) + '">' + catIcon(n) + ' ' + esc(n) + '</option>'; }).join('');
   fillSubcats();
   if (!$('fDate').value) $('fDate').value = d.today || new Date().toISOString().slice(0, 10);
 }
@@ -346,18 +346,18 @@ $('modalBg').addEventListener('click', function (e) { if (e.target === this) clo
 function openEdit(t) {
   if (!t) return;
   var cats = (state.data.categories || []).map(function (c) {
-    return '<option' + (catName(c) === t.category ? ' selected' : '') + '>' + esc(catName(c)) + '</option>';
+    var n = catName(c); return '<option value="' + esc(n) + '"' + (n === t.category ? ' selected' : '') + '>' + catIcon(n) + ' ' + esc(n) + '</option>';
   }).join('');
   openModal('<h3 style="margin:0">編輯紀錄</h3>' +
-    '<label>日期</label><input type="date" id="eDate" value="' + esc(t.date) + '">' +
-    '<label>分類</label><select id="eCategory">' + cats + '</select>' +
-    '<label>子分類</label><select id="eSubcategory">' + subcatOptions(t.category, t.subcategory) + '</select>' +
-    '<label>金額（TWD）</label><input type="number" id="eAmount" inputmode="decimal" value="' + esc(t.amount) + '">' +
-    '<label>付款人</label><select id="ePayer">' +
+    '<label>📅 日期</label><input type="date" id="eDate" value="' + esc(t.date) + '">' +
+    '<label>🏷️ 分類</label><select id="eCategory">' + cats + '</select>' +
+    '<label>🔖 子分類</label><select id="eSubcategory">' + subcatOptions(t.category, t.subcategory) + '</select>' +
+    '<label>💵 金額（TWD）</label><input type="number" id="eAmount" inputmode="decimal" value="' + esc(t.amount) + '">' +
+    '<label>👤 付款人</label><select id="ePayer">' +
     ['Evan 代墊', 'Lydia 代墊', '共同'].map(function (p) { return '<option' + (p === t.payer ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select>' +
     '<label>狀態</label><select id="eStatus">' +
     ['未還', '已還'].map(function (s) { return '<option' + (s === t.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
-    '<label>備註</label><input id="eNote" value="' + esc(t.note || '') + '">' +
+    '<label>📝 備註</label><input id="eNote" value="' + esc(t.note || '') + '">' +
     '<div class="row" style="margin-top:18px"><button class="danger" id="eDelete">刪除</button>' +
     '<button class="secondary grow" id="eCancel">取消</button><button class="grow" id="eSave">儲存</button></div>');
   $('eCategory').addEventListener('change', function () { $('eSubcategory').innerHTML = subcatOptions(this.value, ''); });
@@ -538,16 +538,16 @@ function openReview(parsed) {
   var entries = parsed.entries || [];
   var cats = state.data ? state.data.categories || [] : [];
   var html = '<h3 style="margin:0">AI 辨識結果，確認後儲存</h3>' +
-    '<label>日期</label><input type="date" id="rDate" value="' + esc(parsed.date || (state.data && state.data.today) || '') + '">' +
-    '<label>付款人</label><select id="rPayer">' +
+    '<label>📅 日期</label><input type="date" id="rDate" value="' + esc(parsed.date || (state.data && state.data.today) || '') + '">' +
+    '<label>👤 付款人</label><select id="rPayer">' +
     ['Evan 代墊', 'Lydia 代墊', '共同'].map(function (p) { return '<option' + (p === parsed.payer ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select>' +
     '<div style="margin-top:14px">' + entries.map(function (en, i) {
       return '<div class="entry">' +
         '<div class="row"><select data-r="category" data-i="' + i + '" class="grow">' +
-        cats.map(function (c) { return '<option' + (catName(c) === en.category ? ' selected' : '') + '>' + esc(catName(c)) + '</option>'; }).join('') + '</select>' +
+        cats.map(function (c) { var n = catName(c); return '<option value="' + esc(n) + '"' + (n === en.category ? ' selected' : '') + '>' + catIcon(n) + ' ' + esc(n) + '</option>'; }).join('') + '</select>' +
         '<input data-r="amount" data-i="' + i + '" type="number" inputmode="decimal" value="' + esc(en.amount) + '" style="width:120px"></div>' +
-        '<label>子分類</label><select data-r="subcategory" data-i="' + i + '">' + subcatOptions(en.category, en.subcategory) + '</select>' +
-        '<label>備註</label><input data-r="note" data-i="' + i + '" value="' + esc(en.note || '') + '">' +
+        '<label>🔖 子分類</label><select data-r="subcategory" data-i="' + i + '">' + subcatOptions(en.category, en.subcategory) + '</select>' +
+        '<label>📝 備註</label><input data-r="note" data-i="' + i + '" value="' + esc(en.note || '') + '">' +
         '<input type="hidden" data-r="type" data-i="' + i + '" value="' + esc(en.type || 'expense') + '">' +
         '</div>';
     }).join('') + '</div>' +
