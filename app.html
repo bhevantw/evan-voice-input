@@ -67,11 +67,17 @@ header h1{color:#fff}
 button.primary{background:linear-gradient(135deg,#4f7cff,#7a5cff);border-radius:14px;box-shadow:0 4px 12px rgba(79,124,255,.35)}
 #micBtn{font-size:19px;padding:16px}
 nav button.active{background:linear-gradient(135deg,#4f7cff,#7a5cff);color:#fff;border-radius:12px}
+.cat-ico{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:14px;font-size:22px;margin-right:10px;flex:none;background:#eef3ff}
+.tx{align-items:center}
+.summary>div{background:#f6f8ff;border-radius:14px;padding:10px 4px}
+nav button{font-size:13px;line-height:1.25}
+nav button .nico{display:block;font-size:20px}
+h1 .hico{width:34px;height:34px;border-radius:10px;vertical-align:-9px;margin-right:8px}
 </style>
 </head>
 <body>
 <header>
-  <h1>Evan &amp; Lydia 家計簿</h1>
+  <h1><img class="hico" src="icon.png" alt="">Evan &amp; Lydia 家計簿</h1>
   <div class="sub" id="userLine">尚未登入</div>
 </header>
 <main>
@@ -87,9 +93,9 @@ nav button.active{background:linear-gradient(135deg,#4f7cff,#7a5cff);color:#fff;
         <button class="secondary" id="refreshBtn">重新整理</button>
       </div>
       <div class="summary" style="margin-top:14px">
-        <div><div class="num income" id="sumIncome">-</div><div class="lbl">收入</div></div>
-        <div><div class="num expense" id="sumExpense">-</div><div class="lbl">支出</div></div>
-        <div><div class="num" id="sumNet">-</div><div class="lbl">結餘</div></div>
+        <div><div class="num income" id="sumIncome">-</div><div class="lbl">💰 收入</div></div>
+        <div><div class="num expense" id="sumExpense">-</div><div class="lbl">🛒 支出</div></div>
+        <div><div class="num" id="sumNet">-</div><div class="lbl">🏦 結餘</div></div>
       </div>
     </div>
     <div class="card"><div id="txList">載入中…</div></div>
@@ -105,7 +111,7 @@ nav button.active{background:linear-gradient(135deg,#4f7cff,#7a5cff);color:#fff;
       <label>一句話記帳（也可以打字）</label>
       <div class="row">
         <input id="voiceText" class="grow" placeholder="例：全聯買菜 850，Lydia 代付">
-        <button id="parseBtn">AI 解析</button>
+        <button id="parseBtn">🤖 AI 解析</button>
       </div>
       <div class="sub" id="voiceStatus"></div>
     </div>
@@ -120,7 +126,7 @@ nav button.active{background:linear-gradient(135deg,#4f7cff,#7a5cff);color:#fff;
       <label>付款人</label>
       <select id="fPayer"><option>Evan 代墊</option><option>Lydia 代墊</option><option>共同</option></select>
       <label>備註</label><input id="fNote" placeholder="選填">
-      <button id="addBtn" style="width:100%;margin-top:16px">新增</button>
+      <button id="addBtn" style="width:100%;margin-top:16px">➕ 新增</button>
     </div>
   </section>
 
@@ -142,10 +148,10 @@ nav button.active{background:linear-gradient(135deg,#4f7cff,#7a5cff);color:#fff;
 </main>
 
 <nav id="tabBar" class="hidden">
-  <button data-tab="add" class="active">記帳</button>
-  <button data-tab="home">明細</button>
-  <button data-tab="budget">預算</button>
-  <button data-tab="settle">請款</button>
+  <button data-tab="add" class="active"><span class="nico">✏️</span>記帳</button>
+  <button data-tab="home"><span class="nico">🧾</span>明細</button>
+  <button data-tab="budget"><span class="nico">📊</span>預算</button>
+  <button data-tab="settle"><span class="nico">🤝</span>請款</button>
 </nav>
 
 <div id="modalBg" class="modal-bg hidden"><div class="modal" id="modalBody"></div></div>
@@ -266,11 +272,21 @@ function renderHome() {
     ? d.monthTransactions.map(txHtml).join('') : '<div class="sub">這個月還沒有紀錄</div>';
   bindTxButtons($('txList'));
 }
+var CAT_ICONS = [
+  [/食物|餐|飲|超市|菜/, '🍽️'], [/交通|車|油|捷運|高鐵/, '🚗'], [/住|房|水電|瓦斯/, '🏠'],
+  [/醫療|健康|藥/, '🏥'], [/教育|學|書|課程/, '📚'], [/娛樂|玩|電影|遊戲|旅遊|旅行/, '🎮'],
+  [/購物|衣|日用|雜/, '🛍️'], [/薪|收入|獎金|利息|退款/, '💰'], [/保險|稅|費/, '🧾'],
+  [/孩子|小孩|育兒/, '🧒'], [/寵物/, '🐾'], [/禮|紅包/, '🎁']
+];
+function catIcon(name) {
+  for (var i = 0; i < CAT_ICONS.length; i++) if (CAT_ICONS[i][0].test(name || '')) return CAT_ICONS[i][1];
+  return '📌';
+}
 function txHtml(t) {
   var sign = t.type === 'income' ? '+' : '-';
   var cls = t.type === 'income' ? 'income' : 'expense';
   var unpaid = t.status === '未還';
-  return '<div class="tx"><div class="grow">' +
+  return '<div class="tx"><div class="cat-ico">' + catIcon(t.category) + '</div><div class="grow">' +
     '<div><span class="tag">' + esc(t.category) + (t.subcategory ? '／' + esc(t.subcategory) : '') + '</span>' +
     (unpaid ? '<span class="tag unpaid">未還</span>' : '') + '</div>' +
     '<div class="meta">' + esc(t.date) + ' · ' + esc(t.payer || '') + (t.note ? ' · ' + esc(t.note) : '') + '</div></div>' +
@@ -379,7 +395,7 @@ function renderBudgets() {
     var b = d.budgets[name], used = spent[name] || 0;
     var pct = b.budget > 0 ? Math.min(100, used / b.budget * 100) : 0;
     return '<div style="padding:12px 0;border-bottom:1px solid var(--line)">' +
-      '<div class="row"><div class="grow"><b>' + esc(name) + '</b>' +
+      '<div class="row"><div class="cat-ico">' + catIcon(name) + '</div><div class="grow"><b>' + esc(name) + '</b>' +
       '<div class="meta sub">已用 ' + fmt(used) + '／預算 ' + fmt(b.budget) + '</div></div>' +
       '<button class="secondary" data-budget="' + esc(name) + '">修改</button></div>' +
       '<div class="budget-bar"><div class="' + (used > b.budget && b.budget > 0 ? 'over' : '') + '" style="width:' + pct + '%"></div></div></div>';
