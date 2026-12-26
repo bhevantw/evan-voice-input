@@ -136,7 +136,7 @@ h1 .hico{width:34px;height:34px;border-radius:10px;vertical-align:-9px;margin-ri
 
   <section id="tab-settle" class="hidden">
     <div class="card">
-      <h3 style="margin:0 0 8px">未還款項</h3>
+      <h3 style="margin:0 0 8px">未領款項</h3>
       <div class="sub" id="settleSummary"></div>
       <div class="row" style="margin-top:10px">
         <button class="secondary grow" data-settle="Evan 代墊">結清 Evan 代墊</button>
@@ -285,14 +285,14 @@ function catIcon(name) {
 function txHtml(t) {
   var sign = t.type === 'income' ? '+' : '-';
   var cls = t.type === 'income' ? 'income' : 'expense';
-  var unpaid = t.status === '未還';
+  var unpaid = t.status === '未領' || t.status === '未還';
   return '<div class="tx"><div class="cat-ico">' + catIcon(t.category) + '</div><div class="grow">' +
     '<div><span class="tag">' + esc(t.category) + (t.subcategory ? '／' + esc(t.subcategory) : '') + '</span>' +
-    (unpaid ? '<span class="tag unpaid">未還</span>' : '') + '</div>' +
+    (unpaid ? '<span class="tag unpaid">未領</span>' : '') + '</div>' +
     '<div class="meta">' + esc(t.date) + ' · ' + esc(t.payer || '') + (t.note ? ' · ' + esc(t.note) : '') + '</div></div>' +
     '<div style="text-align:right"><div class="amt ' + cls + '">' + sign + fmt(t.amount) + '</div>' +
     '<button class="ghost" data-edit="' + esc(t.id) + '">編輯</button>' +
-    (unpaid ? '<button class="ghost" data-toggle="' + esc(t.id) + '">標記已還</button>' : '') +
+    (unpaid ? '<button class="ghost" data-toggle="' + esc(t.id) + '">標記已領</button>' : '') +
     '</div></div>';
 }
 function findTx(id) {
@@ -356,7 +356,7 @@ function openEdit(t) {
     '<label>👤 付款人</label><select id="ePayer">' +
     ['Evan 代墊', 'Lydia 代墊', '共同'].map(function (p) { return '<option' + (p === t.payer ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select>' +
     '<label>狀態</label><select id="eStatus">' +
-    ['未還', '已還'].map(function (s) { return '<option' + (s === t.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
+    ['未領', '已領', '無需請款', '已入帳'].map(function (s) { return '<option' + (s === t.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
     '<label>📝 備註</label><input id="eNote" value="' + esc(t.note || '') + '">' +
     '<div class="row" style="margin-top:18px"><button class="danger" id="eDelete">刪除</button>' +
     '<button class="secondary grow" id="eCancel">取消</button><button class="grow" id="eSave">儲存</button></div>');
@@ -420,15 +420,15 @@ async function loadUnpaid() {
     var byPayer = {};
     state.unpaid.forEach(function (t) { byPayer[t.payer] = (byPayer[t.payer] || 0) + (Number(t.amount) || 0); });
     $('settleSummary').textContent = state.unpaid.length
-      ? Object.keys(byPayer).map(function (p) { return p + ' 未還 ' + fmt(byPayer[p]); }).join('；')
-      : '目前沒有未還款項';
+      ? Object.keys(byPayer).map(function (p) { return p + ' 未領 ' + fmt(byPayer[p]); }).join('；')
+      : '目前沒有未領款項';
     $('unpaidList').innerHTML = state.unpaid.length ? state.unpaid.map(txHtml).join('') : '<div class="sub">全部結清了 🎉</div>';
     bindTxButtons($('unpaidList'));
   } catch (e) { toast('載入失敗：' + e.message); }
 }
 document.querySelectorAll('[data-settle]').forEach(function (b) {
   b.addEventListener('click', async function () {
-    if (!confirm('結清所有「' + b.dataset.settle + '」未還款項？')) return;
+    if (!confirm('結清所有「' + b.dataset.settle + '」未領款項？')) return;
     try {
       var r = await api('settlePerson', [b.dataset.settle, null]);
       toast('已結清 ' + (r.count || 0) + ' 筆，共 ' + fmt(r.total || 0));
